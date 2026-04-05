@@ -1,5 +1,5 @@
 {
-  "name": "@harness-protect/hook-engine",
+  "name": "@aegis/hook-engine",
   "version": "0.1.0",
   "type": "module",
   "main": "src/index.ts",

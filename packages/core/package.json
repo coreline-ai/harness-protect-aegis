@@ -1,5 +1,5 @@
 {
-  "name": "@harness-protect/core",
+  "name": "@aegis/core",
   "version": "0.1.0",
   "type": "module",
   "main": "src/index.ts",
@@ -8,8 +8,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@harness-protect/hook-engine": "*",
-    "@harness-protect/settings-loader": "*",
-    "@harness-protect/permission-gate": "*"
+    "@aegis/hook-engine": "*",
+    "@aegis/settings-loader": "*",
+    "@aegis/permission-gate": "*"
   }
 }

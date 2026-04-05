@@ -1,8 +1,8 @@
 ---
-title: "harness-protect 사용 가이드"
+title: "aegis 사용 가이드"
 subtitle: "설정 파일 하나로 앱의 모든 행위를 제어하는 미들웨어"
 date: "2026-04-05"
-author: "harness-protect"
+author: "aegis"
 format:
   html:
     toc: true
@@ -17,7 +17,7 @@ format:
 
 # 개요 {#overview}
 
-harness-protect는 **앱이 실행하는 행위를 설정 파일만으로 제어**할 수 있게 해주는 TypeScript 미들웨어입니다.
+aegis는 **앱이 실행하는 행위를 설정 파일만으로 제어**할 수 있게 해주는 TypeScript 미들웨어입니다.
 
 핵심 기능 3가지:
 
@@ -49,19 +49,19 @@ harness-protect는 **앱이 실행하는 행위를 설정 파일만으로 제어
 # 설치 {#installation}
 
 ```bash
-cd harness-protect
+cd aegis
 npm install
 ```
 
 패키지 구조:
 
 ```
-harness-protect/
+aegis/
 ├── packages/
-│   ├── permission-gate/    ← @harness-protect/permission-gate
-│   ├── settings-loader/    ← @harness-protect/settings-loader
-│   ├── hook-engine/        ← @harness-protect/hook-engine
-│   └── core/               ← @harness-protect/core (3개 통합)
+│   ├── permission-gate/    ← @aegis/permission-gate
+│   ├── settings-loader/    ← @aegis/settings-loader
+│   ├── hook-engine/        ← @aegis/hook-engine
+│   └── core/               ← @aegis/core (3개 통합)
 └── examples/
     ├── ai-coding-cli.ts
     ├── devops-deploy.ts
@@ -89,7 +89,7 @@ harness-protect/
 ### 2단계: 코드에 연결
 
 ```typescript
-import { createHarness } from '@harness-protect/core'
+import { createHarness } from '@aegis/core'
 
 const harness = createHarness('./settings.json')
 await harness.init()
@@ -132,7 +132,7 @@ npx tsx examples/data-pipeline.ts
 **방법 1: 설정 파일로 생성 (간편)**
 
 ```typescript
-import { createHarness } from '@harness-protect/core'
+import { createHarness } from '@aegis/core'
 
 const harness = createHarness('./settings.json')
 ```
@@ -148,7 +148,7 @@ new Harness({
 **방법 2: 코드로 직접 설정**
 
 ```typescript
-import { Harness } from '@harness-protect/core'
+import { Harness } from '@aegis/core'
 
 const harness = new Harness({
   // 권한 규칙 (코드에서 직접 정의)
@@ -532,7 +532,7 @@ merge 결과:  { "permissions": { "allow": ["Bash(*)"], "deny": ["Bash(rm *)"] }
 ## 전체 예시: AI 코딩 CLI {#example-ai-cli}
 
 ```typescript
-import { Harness } from '@harness-protect/core'
+import { Harness } from '@aegis/core'
 
 const harness = new Harness({
   permissionRules: [
@@ -592,7 +592,7 @@ await harness.destroy()
 ## 전체 예시: DevOps 배포 {#example-devops}
 
 ```typescript
-import { Harness } from '@harness-protect/core'
+import { Harness } from '@aegis/core'
 
 const harness = new Harness({
   permissionRules: [
@@ -646,7 +646,7 @@ await harness.destroy()
 ## 전체 예시: 데이터 파이프라인 {#example-data}
 
 ```typescript
-import { Harness } from '@harness-protect/core'
+import { Harness } from '@aegis/core'
 
 const harness = new Harness({
   permissionRules: [
@@ -690,7 +690,7 @@ await harness.destroy()
 ## 기본 사용법
 
 ```typescript
-import { PermissionGate } from '@harness-protect/permission-gate'
+import { PermissionGate } from '@aegis/permission-gate'
 
 const gate = new PermissionGate([
   { action: 'Bash', pattern: 'git status', behavior: 'allow' },
@@ -815,7 +815,7 @@ gate.check('Bash', 'git push origin main') // allow
 ## parseRule() — 문자열을 규칙으로 변환 {#parse-rule}
 
 ```typescript
-import { parseRule } from '@harness-protect/permission-gate'
+import { parseRule } from '@aegis/permission-gate'
 
 parseRule('Bash(git *)')     // { action: 'Bash', pattern: 'git *' }
 parseRule('Read')            // { action: 'Read', pattern: undefined }
@@ -829,7 +829,7 @@ parseRule('Bash(unclosed')   // null
 ## matchPattern() — 패턴 매칭 직접 사용 {#match-pattern}
 
 ```typescript
-import { matchPattern } from '@harness-protect/permission-gate'
+import { matchPattern } from '@aegis/permission-gate'
 
 matchPattern('git *', 'git status')           // true
 matchPattern('git *', 'git push origin main') // true
@@ -846,7 +846,7 @@ matchPattern('*.ts', 'main.js')              // false
 ## 기본 사용법
 
 ```typescript
-import { SettingsLoader } from '@harness-protect/settings-loader'
+import { SettingsLoader } from '@aegis/settings-loader'
 
 const loader = new SettingsLoader([
   { name: 'default', path: './config/default.json', priority: 10 },
@@ -1000,7 +1000,7 @@ merge 결과: { a: 1, b: 3, c: 5 }
 ## 기본 사용법
 
 ```typescript
-import { HookEngine } from '@harness-protect/hook-engine'
+import { HookEngine } from '@aegis/hook-engine'
 
 const engine = new HookEngine()
 

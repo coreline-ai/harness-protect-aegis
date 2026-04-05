@@ -1,5 +1,5 @@
 /**
- * Example: AI Coding CLI with harness-protect
+ * Example: AI Coding CLI with aegis
  *
  * Shows how to use the harness to control what an AI coding assistant can do:
  * - git status: auto-allow
@@ -41,7 +41,7 @@ const hooks: HookConfig[] = [
     type: 'function',
     event: 'Setup',
     callback: () => {
-      console.log('  [setup] AI Coding CLI initialized with harness-protect')
+      console.log('  [setup] AI Coding CLI initialized with aegis')
     },
   },
 ]

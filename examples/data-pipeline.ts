@@ -1,5 +1,5 @@
 /**
- * Example: Data Pipeline with harness-protect
+ * Example: Data Pipeline with aegis
  *
  * Shows how to use the harness for data access control:
  * - analytics tables: auto-allow read

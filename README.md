@@ -1,6 +1,6 @@
 <div align="center">
 
-# harness-protect
+# aegis
 
 <img src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
 <img src="https://img.shields.io/badge/Node.js_18+-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js" />
@@ -76,7 +76,7 @@
 ### 1. Install
 
 ```bash
-cd harness-protect
+cd aegis
 npm install
 ```
 
@@ -95,7 +95,7 @@ npm install
 ### 3. Use in your app
 
 ```typescript
-import { createHarness } from '@harness-protect/core'
+import { createHarness } from '@aegis/core'
 
 const harness = createHarness('./settings.json')
 await harness.init()
@@ -118,15 +118,15 @@ await harness.destroy()
 
 ## Modules
 
-harness-protect is a monorepo with 4 packages. Each can be used independently.
+aegis is a monorepo with 4 packages. Each can be used independently.
 
 ```
-harness-protect/
+aegis/
 ├── packages/
-│   ├── permission-gate/    @harness-protect/permission-gate    347 LOC
-│   ├── settings-loader/    @harness-protect/settings-loader    292 LOC
-│   ├── hook-engine/        @harness-protect/hook-engine        406 LOC
-│   └── core/               @harness-protect/core               369 LOC
+│   ├── permission-gate/    @aegis/permission-gate    347 LOC
+│   ├── settings-loader/    @aegis/settings-loader    292 LOC
+│   ├── hook-engine/        @aegis/hook-engine        406 LOC
+│   └── core/               @aegis/core               369 LOC
 ├── examples/               3 complete examples
 └── real-test/              Real-world integration tests
 ```
@@ -138,7 +138,7 @@ harness-protect/
 행위를 **허용 / 차단 / 확인** 판정합니다.
 
 ```typescript
-import { PermissionGate } from '@harness-protect/permission-gate'
+import { PermissionGate } from '@aegis/permission-gate'
 
 const gate = new PermissionGate([
   { action: 'Bash', pattern: 'git *',    behavior: 'allow' },
@@ -171,7 +171,7 @@ gate.check('Deploy', 'staging')            // { behavior: 'passthrough' }
 다계층 설정 파일을 로드하고, 우선순위로 merge합니다.
 
 ```typescript
-import { SettingsLoader } from '@harness-protect/settings-loader'
+import { SettingsLoader } from '@aegis/settings-loader'
 
 const loader = new SettingsLoader([
   { name: 'user',    path: '~/.myapp/settings.json', priority: 10 },
@@ -199,7 +199,7 @@ const { merged, errors } = loader.load()
 이벤트 기반으로 **셸 명령 / HTTP 호출 / 함수 콜백**을 자동 실행합니다.
 
 ```typescript
-import { HookEngine } from '@harness-protect/hook-engine'
+import { HookEngine } from '@aegis/hook-engine'
 
 const engine = new HookEngine()
 
@@ -249,7 +249,7 @@ for await (const result of engine.execute('PreAction', { event: 'PreAction', act
 3개 모듈을 조합한 **완전한 하네스**입니다. 대부분의 경우 이것만 쓰면 됩니다.
 
 ```typescript
-import { Harness } from '@harness-protect/core'
+import { Harness } from '@aegis/core'
 
 const harness = new Harness({
   permissionRules: [
@@ -556,7 +556,7 @@ Examples:
 ### Example 1: AI Coding CLI
 
 ```typescript
-import { Harness } from '@harness-protect/core'
+import { Harness } from '@aegis/core'
 
 const harness = new Harness({
   permissionRules: [
@@ -660,7 +660,7 @@ npx tsx real-test/cli.ts
 ```
 ══════════════════════════════════════════════════════════════
 
-  harness-protect 실제 동작 테스트
+  aegis 실제 동작 테스트
 
 ══════════════════════════════════════════════════════════════
 
@@ -668,7 +668,7 @@ npx tsx real-test/cli.ts
 
 [PASS] 허용된 명령이 실제로 실행되는가         echo → executed
 [PASS] 허용된 명령 (ls)이 실제 결과를 반환하는가  ls → file list returned
-[PASS] 허용된 명령 (pwd)이 실제 경로를 반환하는가  pwd → /Users/.../harness-protect
+[PASS] 허용된 명령 (pwd)이 실제 경로를 반환하는가  pwd → /Users/.../aegis
 [PASS] 허용된 명령 (date)이 실행되는가          date → current datetime
 [PASS] deny 규칙이 rm 명령을 실제로 차단하는가   rm → blocked, never reached shell
 [PASS] deny 규칙이 kill 명령을 차단하는가        kill → blocked
@@ -737,7 +737,7 @@ npx tsx real-test/cli.ts
 
 ```
 ┌──────────────────────────────────────────────────────────┐
-│                    @harness-protect/core                  │
+│                    @aegis/core                  │
 │                                                          │
 │   ┌───────────────┐  ┌──────────────┐  ┌─────────────┐  │
 │   │ Settings      │  │ Permission   │  │ Hook        │  │
@@ -787,7 +787,7 @@ Execute Flow:
 
 ## Inspiration
 
-This project extracts and generalizes the **harness system** from [Claude Code](https://claude.ai/code) by Anthropic. The original system controls CLI tool execution via settings, hooks, and permissions. harness-protect makes this pattern **reusable for any application**.
+This project extracts and generalizes the **harness system** from [Claude Code](https://claude.ai/code) by Anthropic. The original system controls CLI tool execution via settings, hooks, and permissions. aegis makes this pattern **reusable for any application**.
 
 ---
 

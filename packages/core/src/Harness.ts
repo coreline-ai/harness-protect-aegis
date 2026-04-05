@@ -1,8 +1,8 @@
-import { PermissionGate, parseRule } from '@harness-protect/permission-gate'
-import type { PermissionRule } from '@harness-protect/permission-gate'
-import { SettingsLoader } from '@harness-protect/settings-loader'
-import { HookEngine } from '@harness-protect/hook-engine'
-import type { HookConfig, HookResult } from '@harness-protect/hook-engine'
+import { PermissionGate, parseRule } from '@aegis/permission-gate'
+import type { PermissionRule } from '@aegis/permission-gate'
+import { SettingsLoader } from '@aegis/settings-loader'
+import { HookEngine } from '@aegis/hook-engine'
+import type { HookConfig, HookResult } from '@aegis/hook-engine'
 import type {
   HarnessConfig,
   HarnessSettingsFile,

@@ -1,4 +1,4 @@
-import type { HookEngine } from '@harness-protect/hook-engine'
+import type { HookEngine } from '@aegis/hook-engine'
 
 /**
  * Run Setup hooks during initialization.

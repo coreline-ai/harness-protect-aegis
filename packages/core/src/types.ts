@@ -1,6 +1,6 @@
-import type { PermissionRule } from '@harness-protect/permission-gate'
-import type { SettingsLayer } from '@harness-protect/settings-loader'
-import type { HookConfig } from '@harness-protect/hook-engine'
+import type { PermissionRule } from '@aegis/permission-gate'
+import type { SettingsLayer } from '@aegis/settings-loader'
+import type { HookConfig } from '@aegis/hook-engine'
 
 // ── Settings file schema ──
 

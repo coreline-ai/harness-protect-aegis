@@ -7,9 +7,9 @@ export type {
 } from './types.js'
 
 // Re-export sub-modules for independent use
-export { PermissionGate, parseRule, matchPattern } from '@harness-protect/permission-gate'
-export type { PermissionRule, PermissionDecision } from '@harness-protect/permission-gate'
-export { SettingsLoader } from '@harness-protect/settings-loader'
-export type { SettingsLayer } from '@harness-protect/settings-loader'
-export { HookEngine } from '@harness-protect/hook-engine'
-export type { HookConfig, HookResult, HookInput } from '@harness-protect/hook-engine'
+export { PermissionGate, parseRule, matchPattern } from '@aegis/permission-gate'
+export type { PermissionRule, PermissionDecision } from '@aegis/permission-gate'
+export { SettingsLoader } from '@aegis/settings-loader'
+export type { SettingsLayer } from '@aegis/settings-loader'
+export { HookEngine } from '@aegis/hook-engine'
+export type { HookConfig, HookResult, HookInput } from '@aegis/hook-engine'

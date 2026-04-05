@@ -1,5 +1,5 @@
 {
-  "name": "@harness-protect/permission-gate",
+  "name": "@aegis/permission-gate",
   "version": "0.1.0",
   "type": "module",
   "main": "src/index.ts",

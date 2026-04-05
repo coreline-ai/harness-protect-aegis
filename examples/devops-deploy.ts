@@ -1,5 +1,5 @@
 /**
- * Example: DevOps Deploy CLI with harness-protect
+ * Example: DevOps Deploy CLI with aegis
  *
  * Shows how to use the harness for deployment safety:
  * - staging: auto-allow

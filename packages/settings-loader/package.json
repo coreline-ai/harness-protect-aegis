@@ -1,5 +1,5 @@
 {
-  "name": "@harness-protect/settings-loader",
+  "name": "@aegis/settings-loader",
   "version": "0.1.0",
   "type": "module",
   "main": "src/index.ts",

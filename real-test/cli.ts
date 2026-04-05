@@ -1,5 +1,5 @@
 /**
- * Real-world test CLI for harness-protect
+ * Real-world test CLI for aegis
  *
  * Actually executes shell commands, controlled by harness.
  * Proves that harness really blocks/allows real actions.
@@ -109,7 +109,7 @@ async function runTests(harness: Harness, tests: TestCase[]) {
 
 async function main() {
   console.log(`\n${CYAN}${'═'.repeat(60)}${RESET}`)
-  console.log(`${CYAN}  harness-protect 실제 동작 테스트${RESET}`)
+  console.log(`${CYAN}  aegis 실제 동작 테스트${RESET}`)
   console.log(`${CYAN}${'═'.repeat(60)}${RESET}\n`)
 
   // Clean up audit log

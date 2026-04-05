@@ -1,8 +1,8 @@
-# Implementation Plan: harness-protect
+# Implementation Plan: aegis
 
 > 3개 독립 모듈(Hook Engine, Settings Loader, Permission Gate)을 조합하여 어떤 앱에든 끼워넣을 수 있는 행위 제어 하네스 TypeScript 패키지
 > Generated: 2026-04-05
-> Project: harness-protect
+> Project: aegis
 
 ---
 
@@ -17,10 +17,10 @@
 - 각 앱마다 설정 로딩/권한 체크/자동화를 처음부터 구현해야 함
 
 ### 1.3 Target State (목표 상태)
-- `@harness-protect/hook-engine` — 이벤트 기반 훅 실행 엔진 (독립 사용 가능)
-- `@harness-protect/settings-loader` — 다계층 설정 로더 (독립 사용 가능)
-- `@harness-protect/permission-gate` — 행위 허용/차단 게이트 (독립 사용 가능)
-- `@harness-protect/core` — 3개를 조합한 완전한 하네스 (앱에 미들웨어로 끼워넣기)
+- `@aegis/hook-engine` — 이벤트 기반 훅 실행 엔진 (독립 사용 가능)
+- `@aegis/settings-loader` — 다계층 설정 로더 (독립 사용 가능)
+- `@aegis/permission-gate` — 행위 허용/차단 게이트 (독립 사용 가능)
+- `@aegis/core` — 3개를 조합한 완전한 하네스 (앱에 미들웨어로 끼워넣기)
 - 외부 의존성 최소화 (zod만 peer dependency)
 - 어떤 앱이든 `harness.execute('action', input)` 한 줄로 행위 제어 가능
 
@@ -35,7 +35,7 @@
 ### 2.1 Design Diagram
 
 ```
-harness-protect/
+aegis/
 ├── packages/
 │   ├── hook-engine/        ← 모듈 1: 이벤트 훅 실행
 │   │   └── src/
@@ -173,13 +173,13 @@ Phase 0 (프로젝트 셋업)
 > Dependencies: 없음
 
 #### Tasks
-- [ ] `harness-protect/package.json` 생성 — npm workspaces 모노레포 root 설정
-- [ ] `harness-protect/tsconfig.json` 생성 — TypeScript base config (strict, ESM target)
-- [ ] `harness-protect/vitest.config.ts` 생성 — vitest workspace 설정
-- [ ] `packages/hook-engine/package.json` 생성 — name: `@harness-protect/hook-engine`
-- [ ] `packages/settings-loader/package.json` 생성 — name: `@harness-protect/settings-loader`, peerDep: zod
-- [ ] `packages/permission-gate/package.json` 생성 — name: `@harness-protect/permission-gate`
-- [ ] `packages/core/package.json` 생성 — name: `@harness-protect/core`, 3개 모듈 의존
+- [ ] `aegis/package.json` 생성 — npm workspaces 모노레포 root 설정
+- [ ] `aegis/tsconfig.json` 생성 — TypeScript base config (strict, ESM target)
+- [ ] `aegis/vitest.config.ts` 생성 — vitest workspace 설정
+- [ ] `packages/hook-engine/package.json` 생성 — name: `@aegis/hook-engine`
+- [ ] `packages/settings-loader/package.json` 생성 — name: `@aegis/settings-loader`, peerDep: zod
+- [ ] `packages/permission-gate/package.json` 생성 — name: `@aegis/permission-gate`
+- [ ] `packages/core/package.json` 생성 — name: `@aegis/core`, 3개 모듈 의존
 
 #### Success Criteria
 - `npm install` 에러 없이 완료
@@ -193,7 +193,7 @@ Phase 0 (프로젝트 셋업)
 
 #### Testing Instructions
 ```bash
-cd /Users/hwanchoi/projects/claude-code/harness-protect
+cd /Users/hwanchoi/projects/claude-code/aegis
 npm install
 npx tsc --noEmit
 npx vitest run
@@ -241,7 +241,7 @@ npx vitest run
 
 #### Testing Instructions
 ```bash
-cd /Users/hwanchoi/projects/claude-code/harness-protect
+cd /Users/hwanchoi/projects/claude-code/aegis
 npx vitest run packages/permission-gate
 ```
 
@@ -286,7 +286,7 @@ npx vitest run packages/permission-gate
 
 #### Testing Instructions
 ```bash
-cd /Users/hwanchoi/projects/claude-code/harness-protect
+cd /Users/hwanchoi/projects/claude-code/aegis
 npx vitest run packages/settings-loader
 ```
 
@@ -339,7 +339,7 @@ npx vitest run packages/settings-loader
 
 #### Testing Instructions
 ```bash
-cd /Users/hwanchoi/projects/claude-code/harness-protect
+cd /Users/hwanchoi/projects/claude-code/aegis
 npx vitest run packages/hook-engine
 ```
 
@@ -395,7 +395,7 @@ npx vitest run packages/hook-engine
 
 #### Testing Instructions
 ```bash
-cd /Users/hwanchoi/projects/claude-code/harness-protect
+cd /Users/hwanchoi/projects/claude-code/aegis
 npx vitest run packages/core
 ```
 
@@ -430,7 +430,7 @@ npx vitest run packages/core
 
 #### Testing Instructions
 ```bash
-cd /Users/hwanchoi/projects/claude-code/harness-protect
+cd /Users/hwanchoi/projects/claude-code/aegis
 npx vitest run examples
 npx tsx examples/ai-coding-cli.ts
 npx tsx examples/devops-deploy.ts
@@ -457,10 +457,10 @@ npx tsx examples/data-pipeline.ts
 2. `npx tsc --noEmit` → 타입 에러 없음
 3. `npx vitest run` → 전체 테스트 통과
 4. `npx tsx examples/ai-coding-cli.ts` → 콘솔 출력으로 allow/deny/hook 동작 확인
-5. 각 모듈 단독 import 가능 확인: `import { HookEngine } from '@harness-protect/hook-engine'`
+5. 각 모듈 단독 import 가능 확인: `import { HookEngine } from '@aegis/hook-engine'`
 
 ### 5.3 Rollback Strategy (롤백 전략)
-- 신규 프로젝트이므로 `harness-protect/` 디렉토리 삭제가 곧 롤백
+- 신규 프로젝트이므로 `aegis/` 디렉토리 삭제가 곧 롤백
 - Phase별 독립 커밋 → 특정 Phase만 revert 가능
 
 ---
