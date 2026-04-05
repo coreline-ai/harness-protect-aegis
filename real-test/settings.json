@@ -1,0 +1,52 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(echo *)",
+      "Bash(ls *)",
+      "Bash(pwd)",
+      "Bash(cat *)",
+      "Bash(date)"
+    ],
+    "deny": [
+      "Bash(rm *)",
+      "Bash(shutdown *)",
+      "Bash(kill *)"
+    ],
+    "ask": [
+      "Bash(mkdir *)",
+      "Bash(touch *)"
+    ]
+  },
+  "hooks": {
+    "Setup": [
+      {
+        "hooks": [
+          { "type": "command", "command": "echo '[harness] Session started at '$(date '+%H:%M:%S')" }
+        ]
+      }
+    ],
+    "PreAction": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          { "type": "command", "command": "echo '[hook:pre] Checking: '$HARNESS_ACTION' '$HARNESS_TARGET" }
+        ]
+      }
+    ],
+    "PostAction": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          { "type": "command", "command": "echo '[hook:post] Completed: '$HARNESS_ACTION' '$HARNESS_TARGET >> /tmp/harness-audit.log" }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          { "type": "command", "command": "echo '[harness] Session ended at '$(date '+%H:%M:%S')" }
+        ]
+      }
+    ]
+  }
+}

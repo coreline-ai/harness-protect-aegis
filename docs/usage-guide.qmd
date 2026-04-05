@@ -1,0 +1,1431 @@
+---
+title: "harness-protect 사용 가이드"
+subtitle: "설정 파일 하나로 앱의 모든 행위를 제어하는 미들웨어"
+date: "2026-04-05"
+author: "harness-protect"
+format:
+  html:
+    toc: true
+    toc-depth: 4
+    toc-title: "목차"
+    number-sections: true
+    code-fold: false
+    code-tools: true
+    theme: cosmo
+    highlight-style: github
+---
+
+# 개요 {#overview}
+
+harness-protect는 **앱이 실행하는 행위를 설정 파일만으로 제어**할 수 있게 해주는 TypeScript 미들웨어입니다.
+
+핵심 기능 3가지:
+
+| 기능 | 하는 일 | 예시 |
+|---|---|---|
+| **Permission Gate** | 행위를 허용/차단/확인 | `rm -rf` → 차단 |
+| **Hook Engine** | 행위 전후에 자동 동작 실행 | 배포 전에 헬스체크 |
+| **Settings Loader** | 다계층 설정 파일 로드 | 회사 정책 > 프로젝트 > 개인 |
+
+3개 모듈은 **각각 독립으로 쓸 수 있고**, 조합하면 **완전한 하네스**가 됩니다.
+
+```
+┌────────────────────────────────────────────┐
+│  앱: 행위 요청  ("Bash: git push")         │
+└──────────────────┬─────────────────────────┘
+                   ▼
+┌────────────────────────────────────────────┐
+│  Harness.execute(action, target)           │
+│                                            │
+│  1. Settings Loader → 설정 로드            │
+│  2. Permission Gate → allow / deny / ask   │
+│  3. Hook Engine → PreAction 훅 실행        │
+│     → blocking이면 중단                    │
+│  4. 앱에 허가 반환                         │
+│  5. Hook Engine → PostAction 훅 실행       │
+└────────────────────────────────────────────┘
+```
+
+# 설치 {#installation}
+
+```bash
+cd harness-protect
+npm install
+```
+
+패키지 구조:
+
+```
+harness-protect/
+├── packages/
+│   ├── permission-gate/    ← @harness-protect/permission-gate
+│   ├── settings-loader/    ← @harness-protect/settings-loader
+│   ├── hook-engine/        ← @harness-protect/hook-engine
+│   └── core/               ← @harness-protect/core (3개 통합)
+└── examples/
+    ├── ai-coding-cli.ts
+    ├── devops-deploy.ts
+    └── data-pipeline.ts
+```
+
+# 빠른 시작 {#quickstart}
+
+## 가장 간단한 사용법
+
+설정 파일 하나 + 코드 3줄이면 됩니다.
+
+### 1단계: settings.json 작성
+
+```json
+{
+  "permissions": {
+    "allow": ["Bash(git status)", "Read(*.ts)"],
+    "deny": ["Bash(rm -rf *)", "Edit(.env*)"],
+    "ask": ["Bash(git push *)"]
+  }
+}
+```
+
+### 2단계: 코드에 연결
+
+```typescript
+import { createHarness } from '@harness-protect/core'
+
+const harness = createHarness('./settings.json')
+await harness.init()
+
+const result = await harness.execute('Bash', 'git push origin main')
+
+if (result.allowed) {
+  // 실행
+} else {
+  console.log(result.behavior) // 'deny' | 'ask' | 'blocked'
+}
+
+await harness.destroy()
+```
+
+### 3단계: 실행
+
+```bash
+npx tsx my-app.ts
+```
+
+**이것이 전부입니다.** 설정 파일만 바꾸면 앱 코드 수정 없이 동작이 바뀝니다.
+
+## 예시 바로 실행해보기
+
+```bash
+npx tsx examples/ai-coding-cli.ts
+npx tsx examples/devops-deploy.ts
+npx tsx examples/data-pipeline.ts
+```
+
+# 사용법 A: 통합 하네스 (Core) {#usage-core}
+
+3개 모듈을 조합한 완전한 하네스입니다. **대부분의 경우 이것만 쓰면 됩니다.**
+
+## Harness 클래스 {#harness-class}
+
+### 생성 방법 2가지
+
+**방법 1: 설정 파일로 생성 (간편)**
+
+```typescript
+import { createHarness } from '@harness-protect/core'
+
+const harness = createHarness('./settings.json')
+```
+
+`createHarness(path, priority?)`는 아래의 축약형입니다:
+
+```typescript
+new Harness({
+  settingsLayers: [{ name: 'default', path: './settings.json', priority: 50 }]
+})
+```
+
+**방법 2: 코드로 직접 설정**
+
+```typescript
+import { Harness } from '@harness-protect/core'
+
+const harness = new Harness({
+  // 권한 규칙 (코드에서 직접 정의)
+  permissionRules: [
+    { action: 'Bash', pattern: 'git status', behavior: 'allow' },
+    { action: 'Bash', pattern: 'rm -rf *',   behavior: 'deny' },
+    { action: 'Bash', pattern: 'git push *',  behavior: 'ask' },
+  ],
+
+  // 훅 (코드에서 직접 정의)
+  hookConfigs: [
+    {
+      type: 'command',
+      event: 'PreAction',
+      matcher: 'Deploy',
+      command: 'curl -sf http://api/health || exit 2',
+    },
+    {
+      type: 'function',
+      event: 'PostAction',
+      callback: (input) => {
+        console.log(`실행됨: ${input.action} ${input.target}`)
+      },
+    },
+  ],
+
+  // 설정 파일도 동시에 사용 가능 (선택)
+  settingsLayers: [
+    { name: 'user',    path: '~/.myapp/settings.json', priority: 10 },
+    { name: 'project', path: '.myapp/settings.json',   priority: 30 },
+  ],
+})
+```
+
+### HarnessConfig 타입 {#harness-config}
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `settingsLayers` | `SettingsLayer[]` | 선택 | 설정 파일 계층 |
+| `permissionRules` | `PermissionRule[]` | 선택 | 코드에서 직접 정의한 권한 규칙 |
+| `hookConfigs` | `HookConfig[]` | 선택 | 코드에서 직접 정의한 훅 |
+
+세 필드 모두 선택입니다. 아무것도 안 주면 모든 행위가 허용됩니다.
+
+## 라이프사이클 {#lifecycle}
+
+```typescript
+const harness = new Harness(config)
+
+// 1. 초기화 — 설정 로드, Setup 훅 실행, 파일 감시 시작
+await harness.init()
+
+// 2. 사용 — 행위를 실행하기 전에 매번 호출
+const result = await harness.execute('Bash', 'git push origin main')
+
+// 3. 사후 처리 — 행위 실행 후 호출 (PostAction 훅 실행)
+await harness.postExecute('Bash', 'git push origin main', { success: true })
+
+// 4. 종료 — SessionEnd 훅 실행, 파일 감시 해제
+await harness.destroy()
+```
+
+### init()
+
+```typescript
+await harness.init()
+```
+
+하는 일:
+
+1. 설정 파일 로드 → 권한 규칙/훅 추출 → 적용
+2. 설정 파일 변경 감시 시작 (파일이 바뀌면 자동 재로드)
+3. `Setup` 이벤트 훅 실행
+
+여러 번 호출해도 안전합니다 (최초 1회만 실행).
+
+### execute()
+
+```typescript
+const result = await harness.execute(action: string, target?: string)
+```
+
+**핵심 메서드입니다.** 앱이 어떤 행위를 실행하기 전에 이것을 호출합니다.
+
+내부 파이프라인:
+
+```
+execute('Bash', 'git push origin main')
+  │
+  ├─ Step 1: PermissionGate.check('Bash', 'git push origin main')
+  │  ├─ deny 규칙 매칭 → 즉시 반환 { allowed: false, behavior: 'deny' }
+  │  ├─ ask 규칙 매칭  → 즉시 반환 { allowed: false, behavior: 'ask' }
+  │  └─ allow/passthrough → 다음 단계로
+  │
+  ├─ Step 2: HookEngine.execute('PreAction', ...)
+  │  ├─ 훅의 exit code가 2 → 즉시 반환 { allowed: false, behavior: 'blocked' }
+  │  └─ 모든 훅 통과 → 다음 단계로
+  │
+  └─ Step 3: return { allowed: true }
+```
+
+### execute() 반환값 (ExecuteResult) {#execute-result}
+
+```typescript
+type ExecuteResult =
+  | { allowed: true }
+  | { allowed: false; behavior: 'deny'; reason: string }
+  | { allowed: false; behavior: 'ask'; question: string }
+  | { allowed: false; behavior: 'blocked'; reason: string }
+```
+
+사용 패턴:
+
+```typescript
+const result = await harness.execute('Bash', 'rm -rf /')
+
+if (result.allowed) {
+  // 실행해도 됨
+  runCommand('rm -rf /')
+} else {
+  switch (result.behavior) {
+    case 'deny':
+      console.error(`거부됨: ${result.reason}`)
+      break
+    case 'ask':
+      const confirmed = await askUser(result.question)
+      if (confirmed) { runCommand('rm -rf /') }
+      break
+    case 'blocked':
+      console.error(`훅에 의해 차단됨: ${result.reason}`)
+      break
+  }
+}
+```
+
+### postExecute()
+
+```typescript
+const hookResults = await harness.postExecute(
+  action: string,
+  target: string,
+  info?: Partial<PostExecuteInfo>
+)
+```
+
+행위 실행 **후에** 호출합니다. `PostAction` 이벤트 훅을 실행합니다.
+
+```typescript
+// 행위 실행 후
+await harness.postExecute('Deploy', 'production', {
+  success: true,
+  duration: 3200,
+  deployedBy: 'admin',
+})
+```
+
+`info` 객체의 내용은 훅의 `input`에 그대로 전달됩니다.
+
+### getSettings() / getGate() / getEngine()
+
+```typescript
+// 현재 merge된 설정 확인
+const settings = harness.getSettings()
+
+// Permission Gate 직접 조작
+const gate = harness.getGate()
+gate.addRule({ action: 'Bash', pattern: 'npm publish', behavior: 'ask' })
+
+// Hook Engine 직접 조작
+const engine = harness.getEngine()
+engine.register({
+  type: 'function',
+  event: 'PostAction',
+  callback: (input) => { /* ... */ },
+})
+```
+
+### destroy()
+
+```typescript
+await harness.destroy()
+```
+
+하는 일:
+
+1. `SessionEnd` 이벤트 훅 실행
+2. 설정 파일 감시 해제
+3. 리소스 정리
+
+## settings.json 형식 {#settings-format}
+
+```json
+{
+  "permissions": {
+    "allow": ["Bash(git status)", "Read(*.ts)", "Read"],
+    "deny": ["Bash(rm -rf *)", "Edit(.env*)"],
+    "ask": ["Bash(git push *)", "Bash(git commit *)"]
+  },
+  "hooks": {
+    "Setup": [
+      {
+        "hooks": [
+          { "type": "command", "command": "echo 'App initialized'" }
+        ]
+      }
+    ],
+    "PreAction": [
+      {
+        "matcher": "Deploy",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "curl -sf http://api/health || exit 2",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostAction": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo \"$(date) $HOOK_EVENT\" >> audit.log"
+          }
+        ]
+      },
+      {
+        "matcher": "Deploy",
+        "hooks": [
+          {
+            "type": "http",
+            "url": "https://hooks.slack.com/services/xxx/yyy/zzz",
+            "headers": { "Content-Type": "application/json" }
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          { "type": "command", "command": "echo 'Session ended'" }
+        ]
+      }
+    ]
+  }
+}
+```
+
+### permissions 섹션 {#settings-permissions}
+
+| 키 | 타입 | 설명 |
+|---|---|---|
+| `allow` | `string[]` | 자동 허용할 행위 |
+| `deny` | `string[]` | 자동 거부할 행위 |
+| `ask` | `string[]` | 사용자 확인이 필요한 행위 |
+
+각 문자열의 형식:
+
+```
+"Action"             → 해당 Action 전체에 적용
+"Action(pattern)"    → 해당 Action 중 pattern에 매칭되는 것만
+```
+
+예시:
+
+```json
+{
+  "allow": [
+    "Read",                 // Read 전체 허용
+    "Bash(git status)",     // git status만 허용
+    "Bash(git diff *)",     // git diff + 인자 허용
+    "Edit(src/**/*.ts)"     // src 하위 .ts 파일만 편집 허용
+  ],
+  "deny": [
+    "Bash(rm -rf *)",       // rm -rf 차단
+    "Edit(.env*)"           // .env 파일 편집 차단
+  ],
+  "ask": [
+    "Bash(git push *)",     // git push는 확인 필요
+    "Deploy(production)"    // 프로덕션 배포는 확인 필요
+  ]
+}
+```
+
+### hooks 섹션 {#settings-hooks}
+
+```
+hooks: {
+  "이벤트명": [
+    {
+      "matcher": "매칭 조건 (선택)",
+      "hooks": [
+        { "type": "command", "command": "셸 명령" },
+        { "type": "http", "url": "https://...", "headers": { ... } }
+      ]
+    }
+  ]
+}
+```
+
+| 이벤트 | 언제 실행되나 |
+|---|---|
+| `Setup` | `harness.init()` 호출 시 |
+| `PreAction` | `harness.execute()` 에서 권한 통과 후, 허가 전 |
+| `PostAction` | `harness.postExecute()` 호출 시 |
+| `SessionEnd` | `harness.destroy()` 호출 시 |
+
+커스텀 이벤트도 자유롭게 만들 수 있습니다. 이벤트명은 `string`입니다.
+
+### 훅 정의 옵션 {#hook-options}
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `type` | `'command'` \| `'http'` | 필수 | 훅 타입 |
+| `command` | `string` | command 시 | 실행할 셸 명령 |
+| `url` | `string` | http 시 | POST할 URL |
+| `headers` | `Record<string, string>` | 선택 | HTTP 요청 헤더 |
+| `if` | `string` | 선택 | 실행 조건 필터 (예: `"Bash(git *)"`) |
+| `timeout` | `number` | 선택 | 타임아웃 (초 단위, 기본 10) |
+| `once` | `boolean` | 선택 | `true`면 한 번 실행 후 자동 제거 |
+
+### matcher와 if의 차이 {#matcher-vs-if}
+
+```json
+{
+  "PreAction": [
+    {
+      "matcher": "Deploy",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "health-check.sh",
+          "if": "Deploy(production)"
+        }
+      ]
+    }
+  ]
+}
+```
+
+- **matcher**: `input.action`이 이 문자열과 일치할 때만 이 그룹의 훅을 실행
+- **if**: 더 세밀한 필터. `"Action(pattern)"` 형식으로 action+target을 동시에 필터링
+
+위 예시: Deploy 행위 중에서도 **production에 배포할 때만** 헬스체크를 실행합니다.
+
+## 다계층 설정 {#multi-layer}
+
+여러 설정 파일을 계층으로 쌓을 수 있습니다. 우선순위가 높은 것이 낮은 것을 덮어씁니다.
+
+```typescript
+const harness = new Harness({
+  settingsLayers: [
+    // 개인 설정 (가장 낮은 우선순위)
+    { name: 'user',    path: '~/.myapp/settings.json', priority: 10 },
+
+    // 프로젝트 설정
+    { name: 'project', path: '.myapp/settings.json',   priority: 30 },
+
+    // 회사 정책 (가장 높은 우선순위, 수정 불가)
+    { name: 'managed', path: '/etc/myapp/policy.json',  priority: 100, readonly: true },
+  ],
+})
+```
+
+merge 규칙:
+
+- **객체**: 재귀적으로 merge (두 계층 모두의 키가 합쳐짐)
+- **배열**: 높은 우선순위가 완전히 대체 (concat 아님)
+- **원시값**: 높은 우선순위가 덮어씀
+
+예시:
+
+```
+user.json:    { "permissions": { "allow": ["Bash(*)"] }, "theme": "dark" }
+managed.json: { "permissions": { "deny": ["Bash(rm *)"] } }
+
+merge 결과:  { "permissions": { "allow": ["Bash(*)"], "deny": ["Bash(rm *)"] }, "theme": "dark" }
+```
+
+## 전체 예시: AI 코딩 CLI {#example-ai-cli}
+
+```typescript
+import { Harness } from '@harness-protect/core'
+
+const harness = new Harness({
+  permissionRules: [
+    // 안전한 읽기 — 자동 허용
+    { action: 'Bash', pattern: 'git status', behavior: 'allow' },
+    { action: 'Bash', pattern: 'git diff *', behavior: 'allow' },
+    { action: 'Read', pattern: '*.ts',       behavior: 'allow' },
+
+    // 위험 — 항상 차단
+    { action: 'Bash', pattern: 'rm -rf *',   behavior: 'deny' },
+    { action: 'Edit', pattern: '.env*',      behavior: 'deny' },
+
+    // 확인 필요
+    { action: 'Bash', pattern: 'git push *', behavior: 'ask' },
+  ],
+
+  hookConfigs: [
+    // 세션 시작 인사
+    {
+      type: 'function',
+      event: 'Setup',
+      callback: () => console.log('AI Coding CLI 준비 완료'),
+    },
+    // 모든 행위 감사 로그
+    {
+      type: 'function',
+      event: 'PostAction',
+      callback: (input) => {
+        console.log(`[audit] ${input.action}: ${input.target}`)
+      },
+    },
+  ],
+})
+
+await harness.init()
+// 출력: "AI Coding CLI 준비 완료"
+
+// AI가 git status를 실행하려 함
+let r = await harness.execute('Bash', 'git status')
+console.log(r)  // { allowed: true }
+await harness.postExecute('Bash', 'git status', { success: true })
+// 출력: "[audit] Bash: git status"
+
+// AI가 rm -rf를 실행하려 함
+r = await harness.execute('Bash', 'rm -rf /')
+console.log(r)  // { allowed: false, behavior: 'deny', reason: '...' }
+// PostAction은 호출하지 않음 (실행 안 했으니까)
+
+// AI가 git push를 실행하려 함
+r = await harness.execute('Bash', 'git push origin main')
+console.log(r)  // { allowed: false, behavior: 'ask', question: '...' }
+// 앱이 사용자에게 확인을 받은 후 실행할지 결정
+
+await harness.destroy()
+```
+
+## 전체 예시: DevOps 배포 {#example-devops}
+
+```typescript
+import { Harness } from '@harness-protect/core'
+
+const harness = new Harness({
+  permissionRules: [
+    { action: 'Deploy', pattern: 'staging',         behavior: 'allow' },
+    { action: 'Deploy', pattern: 'production',      behavior: 'ask' },
+    { action: 'Deploy', pattern: 'production-force', behavior: 'deny' },
+  ],
+
+  hookConfigs: [
+    // 배포 전에 헬스체크 (실패하면 차단)
+    {
+      type: 'command',
+      event: 'PreAction',
+      matcher: 'Deploy',
+      command: 'curl -sf http://api/health || exit 2',
+      timeout: 5000,
+    },
+    // 배포 후에 슬랙 알림
+    {
+      type: 'function',
+      event: 'PostAction',
+      matcher: 'Deploy',
+      callback: (input) => {
+        // slack.send(`${input.target} 배포 완료`)
+        console.log(`[slack] ${input.target} 배포 완료`)
+      },
+    },
+  ],
+})
+
+await harness.init()
+
+// staging 배포 → 허용 + 헬스체크 통과 → 실행
+const r1 = await harness.execute('Deploy', 'staging')
+if (r1.allowed) {
+  await deploy('staging')
+  await harness.postExecute('Deploy', 'staging', { success: true })
+}
+
+// production 배포 → ask (사용자 확인 필요)
+const r2 = await harness.execute('Deploy', 'production')
+// r2 = { allowed: false, behavior: 'ask', question: '...' }
+
+// production-force → deny (무조건 차단)
+const r3 = await harness.execute('Deploy', 'production-force')
+// r3 = { allowed: false, behavior: 'deny', reason: '...' }
+
+await harness.destroy()
+```
+
+## 전체 예시: 데이터 파이프라인 {#example-data}
+
+```typescript
+import { Harness } from '@harness-protect/core'
+
+const harness = new Harness({
+  permissionRules: [
+    { action: 'Query', pattern: 'analytics.*',        behavior: 'allow' },
+    { action: 'Query', pattern: 'logs.*',             behavior: 'allow' },
+    { action: 'Query', pattern: 'users.personal_*',   behavior: 'deny' },
+    { action: 'Write', pattern: 'staging.*',          behavior: 'allow' },
+    { action: 'Write', pattern: 'production.*',       behavior: 'deny' },
+    { action: 'DDL',   pattern: 'DROP *',             behavior: 'deny' },
+    { action: 'DDL',   pattern: 'TRUNCATE *',         behavior: 'deny' },
+    { action: 'DDL',   pattern: 'ALTER *',            behavior: 'ask' },
+  ],
+
+  hookConfigs: [
+    {
+      type: 'function',
+      event: 'PostAction',
+      callback: (input) => {
+        console.log(`[audit] ${input.action}(${input.target})`)
+      },
+    },
+  ],
+})
+
+await harness.init()
+
+await harness.execute('Query', 'analytics.events')       // allowed
+await harness.execute('Query', 'users.personal_email')    // denied
+await harness.execute('Write', 'production.orders')       // denied
+await harness.execute('DDL', 'DROP TABLE users')          // denied
+await harness.execute('DDL', 'ALTER TABLE analytics ...')  // ask
+
+await harness.destroy()
+```
+
+
+# 사용법 B: Permission Gate 단독 사용 {#usage-permission-gate}
+
+권한 확인만 필요할 때 이 모듈만 씁니다.
+
+## 기본 사용법
+
+```typescript
+import { PermissionGate } from '@harness-protect/permission-gate'
+
+const gate = new PermissionGate([
+  { action: 'Bash', pattern: 'git status', behavior: 'allow' },
+  { action: 'Bash', pattern: 'rm -rf *',   behavior: 'deny' },
+  { action: 'Bash', pattern: 'git push *', behavior: 'ask' },
+])
+
+gate.check('Bash', 'git status')           // { behavior: 'allow', rule: {...} }
+gate.check('Bash', 'rm -rf /')             // { behavior: 'deny', rule: {...}, reason: '...' }
+gate.check('Bash', 'git push origin main') // { behavior: 'ask', rule: {...}, question: '...' }
+gate.check('Deploy', 'staging')            // { behavior: 'passthrough' }
+```
+
+## PermissionGate API {#permission-gate-api}
+
+### constructor
+
+```typescript
+new PermissionGate(rules?: PermissionRule[])
+```
+
+### check()
+
+```typescript
+gate.check(action: string, target?: string): PermissionDecision
+```
+
+| 반환값 | 의미 |
+|---|---|
+| `{ behavior: 'allow', rule }` | 허용 규칙에 매칭됨 |
+| `{ behavior: 'deny', rule, reason }` | 거부 규칙에 매칭됨 |
+| `{ behavior: 'ask', rule, question }` | 확인 필요 규칙에 매칭됨 |
+| `{ behavior: 'passthrough' }` | 매칭되는 규칙 없음 |
+
+**우선순위**: 같은 행위에 여러 규칙이 매칭되면 **deny > ask > allow** 순서입니다.
+
+```typescript
+const gate = new PermissionGate([
+  { action: 'Bash', pattern: '*',      behavior: 'allow' },  // 전부 허용
+  { action: 'Bash', pattern: 'rm -rf *', behavior: 'deny' }, // rm -rf 거부
+])
+
+gate.check('Bash', 'rm -rf /')   // → deny (deny가 allow보다 우선)
+gate.check('Bash', 'echo hello') // → allow
+```
+
+### 규칙 관리
+
+```typescript
+// 규칙 추가
+gate.addRule({ action: 'Edit', pattern: '.env*', behavior: 'deny' })
+gate.addRules([...moreRules])
+
+// 규칙 전체 교체
+gate.setRules(newRules)
+
+// 현재 규칙 조회
+const rules = gate.getRules()
+```
+
+## PermissionRule 타입
+
+```typescript
+interface PermissionRule {
+  action: string              // 행위 이름: "Bash", "Edit", "Deploy" 등
+  pattern?: string            // 매칭 패턴 (선택, 없으면 해당 action 전체)
+  behavior: 'allow' | 'deny' | 'ask'
+  source?: string             // 출처 (진단용, 선택)
+}
+```
+
+## 패턴 문법 {#pattern-syntax}
+
+### 정확한 매칭
+
+```typescript
+{ action: 'Bash', pattern: 'git status', behavior: 'allow' }
+
+gate.check('Bash', 'git status')  // allow
+gate.check('Bash', 'git status ') // passthrough (공백 하나 차이)
+```
+
+### 와일드카드 매칭
+
+`*`는 어떤 문자열이든 매칭합니다.
+
+```typescript
+{ action: 'Bash', pattern: 'git *', behavior: 'allow' }
+
+gate.check('Bash', 'git status')           // allow
+gate.check('Bash', 'git push origin main') // allow
+gate.check('Bash', 'git')                  // allow (trailing * → 인자 생략 가능)
+gate.check('Bash', 'npm install')          // passthrough
+```
+
+### Prefix 매칭 (레거시)
+
+`:*` 문법은 접두어 매칭입니다.
+
+```typescript
+{ action: 'Bash', pattern: 'git:*', behavior: 'allow' }
+
+gate.check('Bash', 'git')                  // allow
+gate.check('Bash', 'git status')           // allow
+gate.check('Bash', 'git push origin main') // allow
+```
+
+### 글로브 패턴
+
+```typescript
+{ action: 'Read', pattern: '*.ts', behavior: 'allow' }
+{ action: 'Edit', pattern: 'src/**/*.ts', behavior: 'allow' }
+```
+
+### 이스케이프
+
+```typescript
+{ action: 'Bash', pattern: 'echo \\*', behavior: 'allow' }
+// \* → 리터럴 별표와 매칭
+```
+
+## parseRule() — 문자열을 규칙으로 변환 {#parse-rule}
+
+```typescript
+import { parseRule } from '@harness-protect/permission-gate'
+
+parseRule('Bash(git *)')     // { action: 'Bash', pattern: 'git *' }
+parseRule('Read')            // { action: 'Read', pattern: undefined }
+parseRule('Edit(src/*.ts)')  // { action: 'Edit', pattern: 'src/*.ts' }
+parseRule('')                // null
+parseRule('Bash(unclosed')   // null
+```
+
+이것은 settings.json의 `"allow": ["Bash(git *)"]` 같은 문자열을 파싱할 때 내부적으로 사용됩니다.
+
+## matchPattern() — 패턴 매칭 직접 사용 {#match-pattern}
+
+```typescript
+import { matchPattern } from '@harness-protect/permission-gate'
+
+matchPattern('git *', 'git status')           // true
+matchPattern('git *', 'git push origin main') // true
+matchPattern('git *', 'git')                  // true
+matchPattern('git *', 'npm install')          // false
+matchPattern('*.ts', 'main.ts')              // true
+matchPattern('*.ts', 'main.js')              // false
+```
+
+# 사용법 C: Settings Loader 단독 사용 {#usage-settings-loader}
+
+다계층 설정 파일 로딩만 필요할 때 이 모듈만 씁니다.
+
+## 기본 사용법
+
+```typescript
+import { SettingsLoader } from '@harness-protect/settings-loader'
+
+const loader = new SettingsLoader([
+  { name: 'default', path: './config/default.json', priority: 10 },
+  { name: 'env',     path: './config/prod.json',    priority: 50 },
+  { name: 'managed', path: '/etc/app/policy.json',  priority: 100, readonly: true },
+])
+
+const { merged, perSource, errors } = loader.load()
+
+console.log(merged)           // 3개 파일이 merge된 최종 설정
+console.log(errors)           // 파싱/검증 실패한 항목들
+```
+
+## SettingsLoader API {#settings-loader-api}
+
+### constructor
+
+```typescript
+new SettingsLoader<T>(layers: SettingsLayer[])
+```
+
+제네릭 `T`로 설정 타입을 지정할 수 있습니다:
+
+```typescript
+interface MyConfig {
+  theme: string
+  maxRetries: number
+  features: string[]
+}
+
+const loader = new SettingsLoader<MyConfig>([...layers])
+const { merged } = loader.load()  // merged: MyConfig
+```
+
+### load()
+
+```typescript
+loader.load(): SettingsResult<T>
+```
+
+반환:
+
+```typescript
+{
+  merged: T,                        // 전체 merge 결과
+  perSource: Map<string, T | null>, // 계층별 개별 결과
+  errors: ValidationError[],        // 검증 실패 항목
+}
+```
+
+### getForSource()
+
+```typescript
+loader.getForSource('managed'): T | null
+```
+
+특정 계층의 설정만 반환합니다.
+
+### update()
+
+```typescript
+loader.update('user', { theme: 'light' })
+```
+
+특정 계층의 설정을 수정하고 파일에 저장합니다.
+
+- readonly 계층에는 `Error` throw
+- 현재 파일 내용에 patch를 deep merge
+
+### invalidateCache()
+
+```typescript
+loader.invalidateCache()
+```
+
+캐시를 지워서 다음 `load()` 호출 시 파일을 다시 읽게 합니다.
+
+### watch()
+
+```typescript
+const watcher = loader.watch((result) => {
+  console.log('설정 변경됨:', result.merged)
+})
+
+// 감시 중지
+watcher.dispose()
+```
+
+설정 파일이 변경되면 자동으로 재로드하고 콜백을 호출합니다. (300ms 디바운스)
+
+## SettingsLayer 타입
+
+```typescript
+interface SettingsLayer {
+  name: string          // 계층 이름 (고유)
+  path: string          // JSON 파일 경로
+  priority: number      // 높을수록 우선 (다른 계층 값을 덮어씀)
+  readonly?: boolean    // true면 update() 거부
+  schema?: ZodSchema    // 선택: Zod 스키마로 검증
+}
+```
+
+## Zod 스키마 검증
+
+```typescript
+import { z } from 'zod'
+
+const MySchema = z.object({
+  theme: z.enum(['light', 'dark']),
+  maxRetries: z.number().min(0).max(10),
+})
+
+const loader = new SettingsLoader([
+  {
+    name: 'user',
+    path: './settings.json',
+    priority: 10,
+    schema: MySchema,  // 이 스키마에 맞지 않으면 errors에 수집
+  },
+])
+
+const { merged, errors } = loader.load()
+
+if (errors.length > 0) {
+  console.warn('설정 검증 실패:', errors)
+}
+```
+
+## merge 규칙 {#merge-rules}
+
+```
+priority 낮음 ──────────────────────────→ priority 높음
+
+default.json       prod.json          policy.json
+{ a: 1, b: 2 }    { b: 3, c: 4 }    { c: 5 }
+
+merge 결과: { a: 1, b: 3, c: 5 }
+```
+
+| 값 타입 | merge 방식 |
+|---|---|
+| 객체 | 재귀적 deep merge (양쪽 키 합침) |
+| 배열 | 높은 우선순위가 완전히 대체 |
+| 원시값 | 높은 우선순위가 덮어씀 |
+| null 계층 | skip (파일 없거나 파싱 실패) |
+
+# 사용법 D: Hook Engine 단독 사용 {#usage-hook-engine}
+
+이벤트 기반 자동화만 필요할 때 이 모듈만 씁니다.
+
+## 기본 사용법
+
+```typescript
+import { HookEngine } from '@harness-protect/hook-engine'
+
+const engine = new HookEngine()
+
+// 훅 등록
+engine.register({
+  type: 'command',
+  event: 'BeforeSave',
+  command: 'npm run lint',
+})
+
+// 훅 실행 — 결과를 하나씩 받음
+for await (const result of engine.execute('BeforeSave', { event: 'BeforeSave' })) {
+  console.log(result.exitCode)  // 0 = 성공
+  console.log(result.blocking)  // exit code 2면 true
+  console.log(result.stdout)
+}
+```
+
+## HookEngine API {#hook-engine-api}
+
+### register()
+
+```typescript
+const id = engine.register(config: HookConfig): string
+```
+
+훅을 등록하고 ID를 반환합니다.
+
+### unregister()
+
+```typescript
+engine.unregister(id: string): boolean
+```
+
+ID로 훅을 제거합니다. 존재했으면 `true`.
+
+### getHooks()
+
+```typescript
+engine.getHooks(): HookConfig[]
+```
+
+등록된 모든 훅을 반환합니다.
+
+### execute()
+
+```typescript
+async *engine.execute(
+  event: HookEvent,
+  input: HookInput,
+  signal?: AbortSignal,
+): AsyncGenerator<HookResult>
+```
+
+매칭되는 훅을 **병렬로 실행**하고, 결과를 하나씩 yield합니다.
+
+```typescript
+for await (const result of engine.execute('PreAction', { event: 'PreAction', action: 'Deploy' })) {
+  if (result.blocking) {
+    console.log('차단됨:', result.stderr)
+    break
+  }
+}
+```
+
+## 훅 타입 3가지 {#hook-types}
+
+### Command 훅 — 셸 명령 실행 {#command-hook}
+
+```typescript
+engine.register({
+  type: 'command',
+  event: 'PreAction',
+  command: 'npm run lint',
+  timeout: 30000,        // 30초 (기본 10초)
+  shell: '/bin/zsh',     // 기본: $SHELL 또는 /bin/sh
+  matcher: 'Edit',       // Edit 행위에만 실행
+  if: 'Edit(src/*.ts)',  // src/*.ts 파일 편집 시에만
+  once: true,            // 한 번만 실행하고 자동 제거
+})
+```
+
+결과:
+
+```typescript
+{
+  hookId: 'abc-123',
+  hookName: 'npm run lint',
+  type: 'command',
+  exitCode: 0,           // 0=성공, 1=실패, 2=차단
+  stdout: '...',
+  stderr: '...',
+  blocking: false,        // exitCode === 2일 때만 true
+  duration: 1234,
+}
+```
+
+### HTTP 훅 — 외부 서비스 호출 {#http-hook}
+
+```typescript
+engine.register({
+  type: 'http',
+  event: 'PostAction',
+  url: 'https://hooks.slack.com/services/xxx/yyy/zzz',
+  headers: {
+    'Content-Type': 'application/json',
+    'Authorization': 'Bearer my-token',
+  },
+  timeout: 5000,
+  matcher: 'Deploy',
+})
+```
+
+결과:
+
+```typescript
+{
+  hookId: 'def-456',
+  hookName: 'https://hooks.slack.com/...',
+  type: 'http',
+  statusCode: 200,
+  response: { ok: true },
+  blocking: false,
+  duration: 320,
+}
+```
+
+### Function 훅 — 인메모리 콜백 {#function-hook}
+
+```typescript
+engine.register({
+  type: 'function',
+  event: 'PostAction',
+  callback: (input) => {
+    console.log(`${input.action}: ${input.target}`)
+    return { message: 'logged' }   // 선택: 결과 객체 반환
+  },
+})
+
+// async도 가능
+engine.register({
+  type: 'function',
+  event: 'PreAction',
+  callback: async (input) => {
+    const ok = await checkSomething(input.target)
+    if (!ok) return { message: 'check failed' }
+  },
+})
+```
+
+결과:
+
+```typescript
+{
+  hookId: 'ghi-789',
+  hookName: 'function',
+  type: 'function',
+  response: { message: 'logged' },
+  message: 'logged',      // response.message가 자동 추출됨
+  blocking: false,
+  duration: 2,
+}
+```
+
+## exit code 2 = 차단 {#exit-code-2}
+
+Claude Code의 규약을 따릅니다:
+
+| Exit Code | 의미 | `result.blocking` |
+|---|---|---|
+| 0 | 성공 | `false` |
+| 1 | 실패 (경고) | `false` |
+| **2** | **차단** | **`true`** |
+| 기타 | 실패 (경고) | `false` |
+
+```bash
+# 이 훅은 헬스체크 실패 시 행위를 차단합니다
+curl -sf http://api/health || exit 2
+```
+
+```typescript
+for await (const result of engine.execute('PreAction', input)) {
+  if (result.blocking) {
+    // 이 행위를 실행하면 안 됨
+    console.error('차단:', result.stderr || result.stdout)
+  }
+}
+```
+
+## HookInput과 HookResult 타입 {#hook-io-types}
+
+### HookInput
+
+```typescript
+interface HookInput {
+  event: string           // 이벤트 이름
+  action?: string         // 행위 이름 (PreAction/PostAction에서 사용)
+  target?: string         // 행위 대상
+  [key: string]: unknown  // 추가 데이터 자유롭게
+}
+```
+
+### HookResult
+
+```typescript
+interface HookResult {
+  hookId: string          // 훅 고유 ID
+  hookName: string        // 표시명 (command 문자열 / URL / "function")
+  type: 'command' | 'http' | 'function'
+  exitCode?: number       // command 훅
+  stdout?: string         // command 훅
+  stderr?: string         // command 훅
+  statusCode?: number     // http 훅
+  response?: unknown      // http/function 훅
+  message?: string        // function 훅에서 추출
+  blocking: boolean       // exit code === 2
+  error?: string          // 실행 오류 시
+  duration: number        // 실행 시간 (ms)
+}
+```
+
+## matcher와 if 필터링 {#hook-filtering}
+
+```typescript
+// matcher: action 이름으로 필터
+engine.register({
+  type: 'command',
+  event: 'PreAction',
+  matcher: 'Deploy',     // action이 'Deploy'일 때만
+  command: 'health-check.sh',
+})
+
+// if: action+target을 "Action(pattern)" 형식으로 필터
+engine.register({
+  type: 'command',
+  event: 'PreAction',
+  if: 'Deploy(production)',  // Deploy 중에서 production일 때만
+  command: 'extra-safety-check.sh',
+})
+
+// 둘 다 없으면: 해당 이벤트의 모든 행위에 실행
+engine.register({
+  type: 'function',
+  event: 'PostAction',      // 모든 PostAction에 실행
+  callback: (input) => { /* audit log */ },
+})
+```
+
+# 테스트 {#testing}
+
+```bash
+# 전체 테스트
+npx vitest run
+
+# 특정 모듈만
+npx vitest run packages/permission-gate
+npx vitest run packages/settings-loader
+npx vitest run packages/hook-engine
+npx vitest run packages/core
+npx vitest run examples
+
+# 감시 모드
+npx vitest
+```
+
+현재 테스트 현황:
+
+| 모듈 | 테스트 수 |
+|---|---|
+| permission-gate | 32 |
+| settings-loader | 12 |
+| hook-engine | 17 |
+| core | 13 |
+| examples | 4 |
+| **합계** | **78** |
+
+# 참고: 전체 타입 정의 {#type-reference}
+
+## PermissionRule
+
+```typescript
+interface PermissionRule {
+  action: string
+  pattern?: string
+  behavior: 'allow' | 'deny' | 'ask'
+  source?: string
+}
+```
+
+## PermissionDecision
+
+```typescript
+type PermissionDecision =
+  | { behavior: 'allow'; rule?: PermissionRule }
+  | { behavior: 'deny'; rule?: PermissionRule; reason: string }
+  | { behavior: 'ask'; rule?: PermissionRule; question: string }
+  | { behavior: 'passthrough' }
+```
+
+## SettingsLayer
+
+```typescript
+interface SettingsLayer {
+  name: string
+  path: string
+  priority: number
+  readonly?: boolean
+  schema?: ZodSchema
+}
+```
+
+## ValidationError
+
+```typescript
+interface ValidationError {
+  layer: string
+  path: string
+  message: string
+  zodError?: unknown
+}
+```
+
+## HookConfig
+
+```typescript
+type HookConfig = CommandHookConfig | HttpHookConfig | FunctionHookConfig
+
+interface CommandHookConfig {
+  type: 'command'
+  id?: string
+  event: string
+  command: string
+  shell?: string
+  matcher?: string
+  if?: string
+  timeout?: number
+  once?: boolean
+}
+
+interface HttpHookConfig {
+  type: 'http'
+  id?: string
+  event: string
+  url: string
+  headers?: Record<string, string>
+  matcher?: string
+  if?: string
+  timeout?: number
+  once?: boolean
+}
+
+interface FunctionHookConfig {
+  type: 'function'
+  id?: string
+  event: string
+  callback: (input: HookInput) => HookResult | Promise<HookResult> | void | Promise<void>
+  matcher?: string
+  if?: string
+  timeout?: number
+  once?: boolean
+}
+```
+
+## HookResult
+
+```typescript
+interface HookResult {
+  hookId: string
+  hookName: string
+  type: 'command' | 'http' | 'function'
+  exitCode?: number
+  stdout?: string
+  stderr?: string
+  statusCode?: number
+  response?: unknown
+  message?: string
+  blocking: boolean
+  error?: string
+  duration: number
+}
+```
+
+## HarnessConfig
+
+```typescript
+interface HarnessConfig {
+  settingsLayers?: SettingsLayer[]
+  permissionRules?: PermissionRule[]
+  hookConfigs?: HookConfig[]
+}
+```
+
+## ExecuteResult
+
+```typescript
+type ExecuteResult =
+  | { allowed: true }
+  | { allowed: false; behavior: 'deny'; reason: string }
+  | { allowed: false; behavior: 'ask'; question: string }
+  | { allowed: false; behavior: 'blocked'; reason: string }
+```
+
+## HarnessSettingsFile
+
+```typescript
+interface HarnessSettingsFile {
+  permissions?: {
+    allow?: string[]
+    deny?: string[]
+    ask?: string[]
+  }
+  hooks?: {
+    [event: string]: Array<{
+      matcher?: string
+      hooks: Array<{
+        type: 'command' | 'http'
+        command?: string
+        url?: string
+        headers?: Record<string, string>
+        if?: string
+        timeout?: number
+        once?: boolean
+      }>
+    }>
+  }
+  [key: string]: unknown
+}
+```

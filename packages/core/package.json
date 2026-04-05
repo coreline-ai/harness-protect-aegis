@@ -1,0 +1,15 @@
+{
+  "name": "@harness-protect/core",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@harness-protect/hook-engine": "*",
+    "@harness-protect/settings-loader": "*",
+    "@harness-protect/permission-gate": "*"
+  }
+}
